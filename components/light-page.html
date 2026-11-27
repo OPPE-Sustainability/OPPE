@@ -142,6 +142,10 @@
     <div class="card-header flex-between">
       <h3 class="card-title">📋 บันทึกผลการตรวจวัดล่าสุดรายห้อง</h3>
       <div class="report-actions" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <select id="selectReportRound" class="text-input" style="padding: 4px 8px; font-size: 13px; border-radius: 6px; font-weight: 700; border: 1.5px solid #f59e0b; background: #fffbeb; color: #92400e;">
+          <option value="round1">รอบที่ 1 (ตรวจวัดปกติ)</option>
+          <option value="round2">รอบที่ 2 (ตรวจวัดซ้ำหลังแก้ไข)</option>
+        </select>
         <select id="selectEvaluationFilter" class="text-input" style="padding: 4px 8px; font-size: 13px; border-radius: 6px;">
           <option value="all">สถานะห้องทั้งหมด</option>
           <option value="pass">เฉพาะห้องที่ "ผ่านเกณฑ์"</option>

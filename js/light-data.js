@@ -151,6 +151,153 @@
     return val.toString().replace(/^"|"$/g, "").trim();
   }
 
+  // แปลงข้อมูล CSV (รองรับฟิลด์ที่มีเครื่องหมายคำพูดและจุลภาค) สำหรับดึงชีตรอบที่ 2 ตามชื่อชีต
+  function parseCsvRows(csvText) {
+    if (!csvText) return [];
+    const rows = [];
+    let curRow = [];
+    let curVal = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < csvText.length; i++) {
+      const ch = csvText[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (csvText[i + 1] === '"') {
+            curVal += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          curVal += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          curRow.push(curVal);
+          curVal = "";
+        } else if (ch === '\r') {
+          // skip
+        } else if (ch === '\n') {
+          curRow.push(curVal);
+          rows.push(curRow);
+          curRow = [];
+          curVal = "";
+        } else {
+          curVal += ch;
+        }
+      }
+    }
+    if (curVal.length > 0 || curRow.length > 0) {
+      curRow.push(curVal);
+      rows.push(curRow);
+    }
+    return rows;
+  }
+
+  // ดึงข้อมูลสดจากชีตรอบที่ 2 (Database_Area_Round2 หรือ Database_Spot_Round2) ผ่านชื่อชีต
+  async function fetchRound2Records(type) {
+    const sheetName = type === "spot" ? "Database_Spot_Round2" : "Database_Area_Round2";
+    const url = `https://docs.google.com/spreadsheets/d/${LIGHT_SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}&_t=${Date.now()}`;
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const csvText = await res.text();
+    const rows = parseCsvRows(csvText).filter(r => r.some(c => cleanCell(c) !== ""));
+    if (rows.length <= 1) return [];
+
+    // ตรวจสอบหัวตาราง (กรณีชีต Round2 ยังไม่ถูกสร้าง Google Sheets จะคืนชีตแรกกลับมาแทน)
+    const header0 = cleanCell(rows[0][0]).toLowerCase();
+    const header8 = cleanCell(rows[0][8]);
+    if (!header0.includes("timestamp") || !header8.includes("อาคาร")) {
+      return [];
+    }
+
+    const dataRows = rows.slice(1).reverse();
+    if (type === "spot") {
+      return dataRows.map(r => ({
+        timestamp: cleanCell(r[0]),
+        date: cleanCell(r[1]),
+        time: cleanCell(r[2]),
+        weather: cleanCell(r[3]),
+        equipment: cleanCell(r[4]),
+        serialNo: cleanCell(r[5]),
+        calDate: cleanCell(r[6]),
+        department: cleanCell(r[7]),
+        building: cleanCell(r[8]),
+        room: cleanCell(r[9]),
+        workerName: cleanCell(r[10]),
+        task: cleanCell(r[11]),
+        luxArea1: Number(cleanCell(r[12])) || 0,
+        luxArea2: Number(cleanCell(r[13])) || 0,
+        luxArea3: Number(cleanCell(r[14])) || 0,
+        standardLux: cleanCell(r[15]),
+        evaluation: cleanCell(r[16]),
+        recommendation: cleanCell(r[17]),
+        inspectorEmail: cleanCell(r[18])
+      })).filter(item => item.building);
+    }
+
+    return dataRows.map(r => ({
+      timestamp: cleanCell(r[0]),
+      date: cleanCell(r[1]),
+      time: cleanCell(r[2]),
+      weather: cleanCell(r[3]),
+      equipment: cleanCell(r[4]),
+      serialNo: cleanCell(r[5]),
+      calDate: cleanCell(r[6]),
+      department: cleanCell(r[7]),
+      building: cleanCell(r[8]),
+      room: cleanCell(r[9]),
+      pointCode: cleanCell(r[10]),
+      task: cleanCell(r[11]),
+      pattern: cleanCell(r[12]),
+      pointLux: Number(cleanCell(r[13])) || 0,
+      standardLux: cleanCell(r[14]),
+      minLux: cleanCell(r[15]),
+      measuredLux: Number(cleanCell(r[16])) || 0,
+      evaluation: cleanCell(r[17]),
+      recommendation: cleanCell(r[18]),
+      inspectorEmail: cleanCell(r[19])
+    })).filter(item => item.building && item.room);
+  }
+
+  function filterAreaListForExport(sourceRecords) {
+    const selected = getSelectedBuildings();
+    if (selected.length === 0) return [];
+    const rawFiltered = (sourceRecords || []).filter(item => selected.includes((item.building || "").trim()));
+    const roomList = groupAreaByRoom(rawFiltered);
+
+    const evalFilter = document.getElementById('selectEvaluationFilter')?.value || 'all';
+    const filteredRooms = roomList.filter(r => {
+      if (evalFilter === 'pass') return r.isPass;
+      if (evalFilter === 'fail') return !r.isPass;
+      return true;
+    });
+
+    const out = [];
+    filteredRooms.forEach(r => {
+      r.points.forEach(pt => out.push(pt));
+    });
+    return out;
+  }
+
+  function filterSpotListForExport(sourceRecords) {
+    const selected = getSelectedBuildings();
+    if (selected.length === 0) return [];
+    let records = (sourceRecords || []).filter(item => selected.includes((item.building || "").trim()));
+
+    const evalFilter = document.getElementById('selectEvaluationFilter')?.value || 'all';
+    if (evalFilter !== 'all') {
+      records = records.filter(item => {
+        const isPass = checkIsPass(item);
+        return evalFilter === 'pass' ? isPass : !isPass;
+      });
+    }
+    return records;
+  }
+
   // แปลงข้อมูล TSV จากชีต Database_Area ให้ตรงกับโครงสร้าง API ทุกคอลัมน์ (ไม่มีลิมิต 200 แถว)
   function parseAreaTsv(tsvText) {
     if (!tsvText) return [];
@@ -398,77 +545,129 @@
         return;
       }
 
-      // พิมพ์รายงานแบบพื้นที่ (Area)
+      // พิมพ์รายงานแบบพื้นที่ (Area) — รองรับทั้งรอบที่ 1 (ปกติ) และรอบที่ 2 (ตรวจวัดซ้ำหลังแก้ไข)
       const btnArea = target.closest('#btnExportAreaPdf');
       if (btnArea) {
         e.preventDefault();
         if (isExporting) return;
 
-        if (!areaRecords || areaRecords.length === 0) {
-          alert("⚠️ ยังไม่สามารถดึงข้อมูลจากระบบ Google Sheets ได้ กรุณาตรวจสอบสิทธิ์การเข้าถึงหรือลองรีเฟรชหน้าเว็บ");
-          return;
-        }
+        const reportRound = document.getElementById('selectReportRound')?.value || 'round1';
+        const isRound2 = reportRound === 'round2';
 
-        const filtered = getFilteredAreaRecords();
-        if (!filtered || filtered.length === 0) {
-          alert('⚠️ กรุณาทำเครื่องหมายเลือกอาคารที่มีข้อมูลการตรวจวัดแบบพื้นที่อย่างน้อย 1 อาคาร');
-          return;
-        }
+        const runAreaExport = async () => {
+          let sourceData = areaRecords;
+          if (isRound2) {
+            btnArea.disabled = true;
+            btnArea.textContent = '⏳ กำลังดึงข้อมูลรอบที่ 2...';
+            try {
+              sourceData = await fetchRound2Records("area");
+            } catch (err) {
+              alert("⚠️ ไม่สามารถดึงข้อมูลรอบที่ 2 (Database_Area_Round2) ได้: " + err.message);
+              return;
+            } finally {
+              btnArea.disabled = false;
+              btnArea.textContent = '📄 รายงานแบบพื้นที่ (PDF)';
+            }
+            if (!sourceData || sourceData.length === 0) {
+              alert("⚠️ ยังไม่พบข้อมูลการตรวจวัดแบบพื้นที่ รอบที่ 2 (ตรวจวัดซ้ำหลังแก้ไข) ในชีต Database_Area_Round2");
+              return;
+            }
+          } else if (!sourceData || sourceData.length === 0) {
+            alert("⚠️ ยังไม่สามารถดึงข้อมูลจากระบบ Google Sheets ได้ กรุณาตรวจสอบสิทธิ์การเข้าถึงหรือลองรีเฟรชหน้าเว็บ");
+            return;
+          }
 
-        const inputName = prompt("กรุณาระบุชื่อ-นามสกุล ผู้ดำเนินการตรวจวัด (ไม่ต้องใส่คำนำหน้า):\n(หากกดตกลงโดยไม่กรอกข้อความ ระบบจะแสดงเป็นเส้นประ)", "");
-        if (inputName === null) return;
+          const filtered = filterAreaListForExport(sourceData);
+          if (!filtered || filtered.length === 0) {
+            alert(isRound2
+              ? '⚠️ ไม่พบข้อมูลแบบพื้นที่ รอบที่ 2 ในอาคารหรือสถานะที่เลือก'
+              : '⚠️ กรุณาทำเครื่องหมายเลือกอาคารที่มีข้อมูลการตรวจวัดแบบพื้นที่อย่างน้อย 1 อาคาร');
+            return;
+          }
 
-        let displaySignature = "(............................................................................)";
-        if (inputName.trim() !== "") {
-          displaySignature = `( ${inputName.trim()})`;
-        }
+          const inputName = prompt("กรุณาระบุชื่อ-นามสกุล ผู้ดำเนินการตรวจวัด (ไม่ต้องใส่คำนำหน้า):\n(หากกดตกลงโดยไม่กรอกข้อความ ระบบจะแสดงเป็นเส้นประ)", "");
+          if (inputName === null) return;
 
-        isExporting = true;
-        try {
-          generateAreaPdfReport(filtered, displaySignature);
-        } catch (err) {
-          console.error("Area PDF generation error:", err);
-          alert("เกิดข้อผิดพลาดในการสร้างเอกสาร: " + err.message);
-        } finally {
-          setTimeout(() => { isExporting = false; }, 800);
-        }
+          let displaySignature = "(............................................................................)";
+          if (inputName.trim() !== "") {
+            displaySignature = `( ${inputName.trim()})`;
+          }
+
+          isExporting = true;
+          try {
+            generateAreaPdfReport(filtered, displaySignature, isRound2);
+          } catch (err) {
+            console.error("Area PDF generation error:", err);
+            alert("เกิดข้อผิดพลาดในการสร้างเอกสาร: " + err.message);
+          } finally {
+            setTimeout(() => { isExporting = false; }, 800);
+          }
+        };
+
+        runAreaExport();
         return;
       }
 
-      // พิมพ์รายงานแบบจุดบุคคล (Spot)
+      // พิมพ์รายงานแบบจุดบุคคล (Spot) — รองรับทั้งรอบที่ 1 (ปกติ) และรอบที่ 2 (ตรวจวัดซ้ำหลังแก้ไข)
       const btnSpot = target.closest('#btnExportSpotPdf');
       if (btnSpot) {
         e.preventDefault();
         if (isExporting) return;
 
-        if (!spotRecords || spotRecords.length === 0) {
-          alert("⚠️ ยังไม่สามารถดึงข้อมูลแบบจุดจากระบบ Google Sheets ได้ กรุณาตรวจสอบสิทธิ์การเข้าถึงหรือลองรีเฟรชหน้าเว็บ");
-          return;
-        }
+        const reportRound = document.getElementById('selectReportRound')?.value || 'round1';
+        const isRound2 = reportRound === 'round2';
 
-        const filtered = getFilteredSpotRecords();
-        if (!filtered || filtered.length === 0) {
-          alert('⚠️ กรุณาทำเครื่องหมายเลือกอาคารที่ต้องการออกรายงานอย่างน้อย 1 อาคาร');
-          return;
-        }
+        const runSpotExport = async () => {
+          let sourceData = spotRecords;
+          if (isRound2) {
+            btnSpot.disabled = true;
+            btnSpot.textContent = '⏳ กำลังดึงข้อมูลรอบที่ 2...';
+            try {
+              sourceData = await fetchRound2Records("spot");
+            } catch (err) {
+              alert("⚠️ ไม่สามารถดึงข้อมูลรอบที่ 2 (Database_Spot_Round2) ได้: " + err.message);
+              return;
+            } finally {
+              btnSpot.disabled = false;
+              btnSpot.textContent = '👤 รายงานแบบจุด (PDF)';
+            }
+            if (!sourceData || sourceData.length === 0) {
+              alert("⚠️ ยังไม่พบข้อมูลการตรวจวัดแบบจุด รอบที่ 2 (ตรวจวัดซ้ำหลังแก้ไข) ในชีต Database_Spot_Round2");
+              return;
+            }
+          } else if (!sourceData || sourceData.length === 0) {
+            alert("⚠️ ยังไม่สามารถดึงข้อมูลแบบจุดจากระบบ Google Sheets ได้ กรุณาตรวจสอบสิทธิ์การเข้าถึงหรือลองรีเฟรชหน้าเว็บ");
+            return;
+          }
 
-        const inputName = prompt("กรุณาระบุชื่อ-นามสกุล ผู้ดำเนินการตรวจวัด (ไม่ต้องใส่คำนำหน้า):\n(หากกดตกลงโดยไม่กรอกข้อความ ระบบจะแสดงเป็นเส้นประ)", "");
-        if (inputName === null) return;
+          const filtered = filterSpotListForExport(sourceData);
+          if (!filtered || filtered.length === 0) {
+            alert(isRound2
+              ? '⚠️ ไม่พบข้อมูลแบบจุด รอบที่ 2 ในอาคารหรือสถานะที่เลือก'
+              : '⚠️ กรุณาทำเครื่องหมายเลือกอาคารที่ต้องการออกรายงานอย่างน้อย 1 อาคาร');
+            return;
+          }
 
-        let displaySignature = "(............................................................................)";
-        if (inputName.trim() !== "") {
-          displaySignature = `( ${inputName.trim()})`;
-        }
+          const inputName = prompt("กรุณาระบุชื่อ-นามสกุล ผู้ดำเนินการตรวจวัด (ไม่ต้องใส่คำนำหน้า):\n(หากกดตกลงโดยไม่กรอกข้อความ ระบบจะแสดงเป็นเส้นประ)", "");
+          if (inputName === null) return;
 
-        isExporting = true;
-        try {
-          generateSpotPdfReport(filtered, displaySignature);
-        } catch (err) {
-          console.error("Spot PDF generation error:", err);
-          alert("เกิดข้อผิดพลาดในการสร้างเอกสาร: " + err.message);
-        } finally {
-          setTimeout(() => { isExporting = false; }, 800);
-        }
+          let displaySignature = "(............................................................................)";
+          if (inputName.trim() !== "") {
+            displaySignature = `( ${inputName.trim()})`;
+          }
+
+          isExporting = true;
+          try {
+            generateSpotPdfReport(filtered, displaySignature, isRound2);
+          } catch (err) {
+            console.error("Spot PDF generation error:", err);
+            alert("เกิดข้อผิดพลาดในการสร้างเอกสาร: " + err.message);
+          } finally {
+            setTimeout(() => { isExporting = false; }, 800);
+          }
+        };
+
+        runSpotExport();
         return;
       }
     });
@@ -1433,7 +1632,8 @@
     }).join('');
   }
 
-  function generateAreaPdfReport(records, displaySignature) {
+  function generateAreaPdfReport(records, displaySignature, isRound2) {
+    const roundSuffix = isRound2 ? " (ตรวจวัดซ้ำหลังการแก้ไข - รอบที่ 2)" : "";
     function formatDateTime(item) {
       const timePart = item.time || (item.timestamp ? item.timestamp.toString().substring(11, 16) : "");
       let datePart = item.date || "";
@@ -1547,7 +1747,7 @@
       <html lang="th">
       <head>
         <meta charset="utf-8">
-        <title>รายงานผลการตรวจวัดความเข้มของแสงสว่าง</title>
+        <title>รายงานผลการตรวจวัดความเข้มของแสงสว่าง${roundSuffix}</title>
         <style>
           @page { size: A4 landscape; margin: 8mm 10mm; }
           * { box-sizing: border-box; font-family: "TH Sarabun New", "Sarabun", Tahoma, sans-serif; }
@@ -1629,7 +1829,8 @@
     printFrameContent(reportHtml);
   }
 
-  function generateSpotPdfReport(records, displaySignature) {
+  function generateSpotPdfReport(records, displaySignature, isRound2) {
+    const roundSuffix = isRound2 ? " (ตรวจวัดซ้ำหลังการแก้ไข - รอบที่ 2)" : "";
     const sample = records[0] || {};
     const equipName = (sample.equipment && sample.equipment !== "-") ? sample.equipment : "Lux Meter";
     const serialNum = (sample.serialNo && sample.serialNo !== "-") ? sample.serialNo : "-";
@@ -1695,7 +1896,7 @@
       <html lang="th">
       <head>
         <meta charset="utf-8">
-        <title>รายงานผลการตรวจวัดความเข้มแสงสว่างแบบจุด</title>
+        <title>รายงานผลการตรวจวัดความเข้มแสงสว่างแบบจุด${roundSuffix}</title>
         <style>
           @page { size: A4 landscape; margin: 8mm 10mm; }
           * { box-sizing: border-box; font-family: "TH Sarabun New", "Sarabun", Tahoma, sans-serif; }
