@@ -1764,9 +1764,20 @@
           .notes-box { margin-top: 8px; font-size: 9pt; line-height: 1.35; }
           .sig-row { display: flex; justify-content: space-between; margin-top: 20px; padding: 0 40px; page-break-inside: avoid; }
           .sig-box { text-align: center; width: 340px; font-size: 10.5pt; }
+          .iso-doc-header { width: 100%; border-collapse: collapse; margin: 0 0 10px 0; font-size: 11.5pt; }
+          .iso-doc-header td { border: 1px solid #000; padding: 6px 10px; vertical-align: middle; text-align: center; font-weight: bold; }
+          .iso-doc-footer { margin-top: 18px; text-align: right; font-size: 10pt; color: #000; page-break-inside: avoid; }
         </style>
       </head>
       <body>
+        <table class="iso-doc-header">
+          <tr>
+            <td style="width: 24%;">กองกายภาพและสิ่งแวดล้อม<br>มหาวิทยาลัยมหิดล</td>
+            <td style="width: 52%; font-size: 13pt;">ผลการตรวจวัดคุณภาพสิ่งแวดล้อม</td>
+            <td style="width: 24%;">รหัสเอกสาร: OPPE-01-F-10-08</td>
+          </tr>
+        </table>
+
         <div class="report-header">
           <div class="header-brand-group">
             <img src="Mahidol_U.png" alt="Mahidol Logo" class="mu-logo" onerror="this.style.display='none'">
@@ -1821,6 +1832,10 @@
             <div style="margin-top: 3px;">(............................................................................)</div>
             <div>ผู้ตรวจสอบและรับรองผล</div>
           </div>
+        </div>
+
+        <div class="iso-doc-footer">
+          รหัสเอกสาร (Doc. No.): OPPE-01-F-10-08 | ฉบับที่ (Rev. No.): 00 | วันที่บังคับใช้ (Effective Date): 01/12/2026
         </div>
       </body>
       </html>
@@ -1913,9 +1928,20 @@
           .notes-box { margin-top: 8px; font-size: 9.5pt; line-height: 1.35; }
           .sig-row { display: flex; justify-content: space-between; margin-top: 22px; padding: 0 40px; page-break-inside: avoid; }
           .sig-box { text-align: center; width: 340px; font-size: 10.5pt; }
+          .iso-doc-header { width: 100%; border-collapse: collapse; margin: 0 0 10px 0; font-size: 11.5pt; }
+          .iso-doc-header td { border: 1px solid #000; padding: 6px 10px; vertical-align: middle; text-align: center; font-weight: bold; }
+          .iso-doc-footer { margin-top: 18px; text-align: right; font-size: 10pt; color: #000; page-break-inside: avoid; }
         </style>
       </head>
       <body>
+        <table class="iso-doc-header">
+          <tr>
+            <td style="width: 24%;">กองกายภาพและสิ่งแวดล้อม<br>มหาวิทยาลัยมหิดล</td>
+            <td style="width: 52%; font-size: 13pt;">ผลการตรวจวัดคุณภาพสิ่งแวดล้อม</td>
+            <td style="width: 24%;">รหัสเอกสาร: OPPE-01-F-10-08</td>
+          </tr>
+        </table>
+
         <div class="report-header">
           <div class="header-brand-group">
             <img src="Mahidol_U.png" alt="Mahidol Logo" class="mu-logo" onerror="this.style.display='none'">
@@ -1970,6 +1996,10 @@
             <div style="margin-top: 3px;">(............................................................................)</div>
             <div>ผู้ตรวจสอบและรับรองผล</div>
           </div>
+        </div>
+
+        <div class="iso-doc-footer">
+          รหัสเอกสาร (Doc. No.): OPPE-01-F-10-08 | ฉบับที่ (Rev. No.): 00 | วันที่บังคับใช้ (Effective Date): 01/12/2026
         </div>
       </body>
       </html>
